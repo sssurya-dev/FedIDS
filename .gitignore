@@ -1,0 +1,36 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# PyTorch checkpoints and model weights
+models/*.pt
+models/*.pth
+*.pt
+*.pth
+
+# Raw data and partition caches (large binary artifacts)
+data/raw/*.csv
+data/raw/*.pcap*
+data/raw/*.zip
+data/raw/*.tar*
+data/partitions/*.npz
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# IDE, OS, and temporary files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+scratch/
+# Environment variables / secrets
+.env

@@ -1,0 +1,4 @@
+config,accuracy,macro_f1,macro_precision,macro_recall,training_time_s,comm_cost_mb
+Centralized Baseline,0.9955,0.8535,0.8827,0.8376,126.23,0.00
+"FL (FedAvg, No DP)",0.9906,0.8437,0.8824,0.8240,1394.10,196.21
+FL + DP (eps=1.0),0.8464,0.3782,0.4643,0.3882,244.12,39.16
