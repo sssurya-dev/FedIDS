@@ -7,57 +7,256 @@
 [![Dataset](https://img.shields.io/badge/Dataset-CIC--IDS2017-blue)](https://www.unb.ca/cic/datasets/ids-2017.html)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-FL-IDS is an end-to-end, production-grade Federated Intrusion Detection System engineered from first principles in pure PyTorch. It enables distributed network defense across multiple administrative domains without pooling proprietary or sensitive raw packet captures.
-
-The system incorporates **Non-IID Dirichlet traffic partitioning ($\alpha=0.5$)**, **Rényi Differential Privacy (DP-SGD)** with client-level privacy accounting, and **Byzantine-robust Coordinate-wise Median aggregation** to mitigate gradient sign-flipping model poisoning attacks.
+FL-IDS is an end-to-end, privacy-preserving, and Byzantine-robust Federated Intrusion Detection System implemented from first principles in pure PyTorch. The system enables collaborative network traffic anomaly detection across distributed enterprise subnets without centralizing proprietary or sensitive raw packet captures.
 
 ---
 
-## 🏗️ System Architecture
+## Overview
 
+### The Problem
+Traditional Network Intrusion Detection Systems (NIDS) depend on centralizing network traffic captures across all enterprise subnets into a single server for model training. This poses severe data privacy, compliance (e.g., GDPR, HIPAA), and proprietary security risks. Conversely, training isolated local intrusion detection models leaves individual subnets blind to novel multi-vector attack campaigns observed elsewhere in the network.
+
+### The Solution
+FL-IDS resolves this dilemma through collaborative federated optimization:
+- **Zero Raw Data Sharing:** Clients train local deep neural networks on their local network flows and transmit only model parameter deltas to the central aggregation server.
+- **Realistic Heterogeneity:** Network traffic is partitioned using a Dirichlet distribution ($\alpha = 0.5$) across 5 client nodes, reflecting genuine cross-subnet label skew and class imbalance.
+- **Formal Privacy Guarantees:** Integrates client-side Differential Privacy (DP-SGD) with Rényi Differential Privacy (RDP) accounting, preventing model inversion and membership inference attacks.
+- **Adversarial Fault Tolerance:** Implements Coordinate-wise Median aggregation to defend against Byzantine model poisoning (such as gradient sign-flipping).
+
+---
+
+## Implemented Features
+
+- **Pure PyTorch Architecture:** Built without high-level federated wrappers (no Flower, TF-Federated, or PySyft). All tensor communications, client scheduling, gradient updates, and aggregation rules operate natively in PyTorch.
+- **Out-of-Core Streaming Preprocessor:** Two-pass chunked CSV pipeline (`data_loader.py`) capable of processing multi-gigabyte flow datasets (1.41M records, 1,505 expanded features) with bounded RAM usage.
+- **Dirichlet Non-IID Partitioning:** Parameterized Dirichlet skew ($\alpha = 0.5$) simulating realistic variance across subnets (e.g., DMZ vs. Internal Corporate LAN).
+- **Client Differential Privacy (DP-SGD):** Opacus-powered per-sample gradient clipping ($C = 1.0$) and calibrated Gaussian noise injection with exact $(\epsilon, \delta)$-DP budget tracking.
+- **Byzantine Attack & Defense Suite:**
+  - Attacks: Gradient sign-flipping with scaling factor $\gamma$, zero-weight uploads, and Gaussian noise corruption.
+  - Defenses: Coordinate-wise Median aggregation in float64 precision.
+- **Comprehensive Benchmark Suite:** Evaluation reporting Accuracy, Macro F1, Precision, Recall, Confusion Matrices, training time, and communication overhead in megabytes.
+
+---
+
+## How It Works
+
+### System Architecture
+
+```text
+                               ┌─────────────────────────────┐
+                               │   Global Parameter Server   │
+                               │    - Client Scheduler       │
+                               │    - FedAvg / Median Agg    │
+                               │    - Global Evaluator       │
+                               └──────────────┬──────────────┘
+                                              │
+                    ┌─────────────────────────┼─────────────────────────┐
+                    │ Broadcast Global State  │ Aggregated Model        │
+                    │ w_t                     │ Update w_{t+1}          │
+                    ▼                         ▼                         ▼
+       ┌────────────────────────┐┌────────────────────────┐┌────────────────────────┐
+       │     Client Node 0      ││     Client Node 1      ││  Client Node M (Adv)   │
+       │ (Enterprise Core Net)  ││      (Branch DMZ)      ││ (Byzantine Adversary)  │
+       ├────────────────────────┤├────────────────────────┤├────────────────────────┤
+       │ Local Partition        ││ Local Partition        ││ Local Partition        │
+       │ 207,213 Flow Vectors   ││ 261,775 Flow Vectors   ││ Sign-Flip Update       │
+       │                        ││                        ││ Δw_adv = -γ · Δw       │
+       │ [Opacus DP-SGD Engine] ││ [Opacus DP-SGD Engine] ││                        │
+       │ - Per-sample clip C=1  ││ - Per-sample clip C=1  ││ [Poisoned Weights]     │
+       │ - Calibrated noise σ   ││ - Calibrated noise σ   ││ Destroys FedAvg        │
+       └───────────┬────────────┘└───────────┬────────────┘└───────────┬────────────┘
+                   │                         │                         │
+                   └─────────────────────────┴─────────────────────────┘
+                               Δw_0, Δw_1, ..., Δw_M
 ```
-                                  ┌──────────────────────────────┐
-                                  │   Global Parameter Server    │
-                                  │      (PyTorch Orchestrator)  │
-                                  └──────────────┬───────────────┘
-                                                 │
-                     ┌───────────────────────────┼───────────────────────────┐
-                     │ Broadcast Global Weights  │ Aggregation               │
-                     │ w_t                       │ FedAvg / Coordinate-Median│
-                     ▼                           ▼                           ▼
-        ┌─────────────────────────┐ ┌─────────────────────────┐ ┌─────────────────────────┐
-        │     Client Node 0       │ │     Client Node 1       │ │   Client Node M (Adv)   │
-        │  (Enterprise Core Net)  │ │      (Branch DMZ)       │ │  (Byzantine Poisoning)  │
-        ├─────────────────────────┤ ├─────────────────────────┤ ├─────────────────────────┤
-        │ Local Data (Non-IID)    │ │ Local Data (Non-IID)    │ │ Local Data (Non-IID)    │
-        │ 207,213 Flow Vectors    │ │ 261,775 Flow Vectors    │ │ Sign-Flip Δw (γ = 8.0)  │
-        │                         │ │                         │ │                         │
-        │  [Opacus DP-SGD Engine] │ │  [Opacus DP-SGD Engine] │ │  [Malicious Gradient]   │
-        │  - L2 Gradient Clip C=1 │ │  - L2 Gradient Clip C=1 │ │  - Adversarial Delta    │
-        │  - Calibrated Gaussian σ│ │  - Calibrated Gaussian σ│ │  - Destroys FedAvg     │
-        └────────────┬────────────┘ └────────────┬────────────┘ └────────────┬────────────┘
-                     │                           │                           │
-                     └───────────────────────────┴───────────────────────────┘
-                                     Δw_0, Δw_1, ..., Δw_M
+
+### Execution Workflow
+1. **Initialization:** The server initializes the `IDSNet` architecture and broadcasts initial weights $w_0$.
+2. **Client Selection:** A fraction $C$ of clients ($C = 0.8$, 4 out of 5 clients) are sampled per round.
+3. **Local Training:** Participating clients train locally for $E$ epochs on their non-IID partition. If DP is enabled, per-sample clipping ($C=1.0$) and Gaussian perturbation are applied.
+4. **Adversarial Simulation:** If Byzantine testing is active, malicious clients corrupt their weight delta (e.g., $\Delta w = -8.0 \cdot \Delta w_{\text{benign}}$).
+5. **Server Aggregation:**
+   - **Standard:** Federated Averaging (`FedAvg`) weights updates proportionally to client sample counts:
+     $$w_{t+1} = \sum_{k \in S_t} \frac{n_k}{\sum_j n_j} w_{t+1}^k$$
+   - **Robust:** Coordinate-wise Median evaluates each parameter coordinate independently:
+     $$w_{t+1}[i] = \text{median}\left(\{w_{t+1}^k[i]\}_{k \in S_t}\right)$$
+6. **Evaluation:** The server tests the updated global weights on a held-out, stratified test set of 282,051 flows.
+
+---
+
+## Technology Stack
+
+| Category | Technology | Purpose |
+| :--- | :--- | :--- |
+| **Language** | Python 3.10+ | Core development |
+| **Deep Learning** | PyTorch (torch, torchvision) | Neural network architecture, tensor operations, CUDA execution |
+| **Differential Privacy** | Opacus (v1.6.0) | DP-SGD per-sample gradient clipping & Rényi DP accounting |
+| **Data Processing** | NumPy, Pandas | Out-of-core streaming CSV ingestion & array manipulation |
+| **Machine Learning** | Scikit-learn | Data scaling, label encoding, and classification metrics |
+| **Visualization** | Matplotlib, Seaborn | Publication-quality benchmark and distribution figures |
+| **Progress & Utils** | TQDM, SciPy | Progress logging and numerical utilities |
+| **Target Dataset** | CIC-IDS2017 | Real-world benign and network attack traffic flows |
+
+---
+
+## Project Structure
+
+```text
+.
+├── config.py                     # Central configuration: hyperparameters, paths, flags
+├── data_loader.py                # Streaming CSV preprocessor & Dirichlet partitioner
+├── main.py                       # CLI entrypoint for standard & robust federation loops
+├── run_phase4_dp.py              # Differential Privacy (DP-SGD) evaluation sweep
+├── run_phase5_byzantine.py       # Byzantine attack simulation & Median defense runner
+├── run_phase6_benchmark.py       # Phase 6 benchmark runner (delegates to benchmark suite)
+├── requirements.txt              # Pinned Python package dependencies
+├── .env.example                  # Environment configuration template
+├── .gitignore                    # Exclusion rules for datasets, weights, caches, and logs
+├── LICENSE                       # MIT License
+├── models/
+│   ├── __init__.py
+│   └── net.py                    # IDSNet 3-layer deep feedforward network architecture
+├── client/
+│   ├── __init__.py
+│   └── client.py                 # Local client trainer with Opacus DP-SGD engine hook
+├── server/
+│   ├── __init__.py
+│   └── aggregator.py             # FedAvg and Coordinate-wise Median aggregators
+├── attacks/
+│   ├── __init__.py
+│   └── byzantine.py              # Byzantine attacks (scaled sign-flip, zero-out, noise)
+├── privacy/
+│   ├── __init__.py
+│   └── dp_mechanism.py           # Noise calibration and Rényi DP accountant helpers
+├── evaluation/
+│   ├── __init__.py
+│   └── metrics.py                # Multi-class evaluation (Accuracy, F1, Precision, Recall)
+├── benchmark/
+│   ├── __init__.py
+│   ├── run_benchmark.py          # 3-way comparative benchmark runner
+│   ├── logs/
+│   │   ├── audit_log.txt         # Comprehensive empirical audit log
+│   │   ├── fl_training.csv       # Federation round-by-round logs
+│   │   ├── dp_sweep.csv          # DP epsilon sweep logs with Macro F1
+│   │   └── byzantine_results.csv # Adversarial run logs
+│   ├── results/
+│   │   ├── final_comparison.csv  # Final comparative benchmark metrics
+│   │   └── benchmark_report.md   # Audited benchmark report
+│   └── plots/
+│       ├── data_distribution.png   # Non-IID Dirichlet distribution visualization
+│       ├── privacy_utility.png     # Privacy-utility tradeoff curves
+│       ├── byzantine_resilience.png# Byzantine collapse vs median resilience curve
+│       └── final_benchmark.png     # Publication-ready comparative bar chart
+└── data/
+    ├── raw/                      # Raw dataset directory (.gitkeep)
+    └── partitions/               # Dirichlet partition cache (.gitkeep)
 ```
 
 ---
 
-## 🚀 Key Technical Highlights
+## Requirements
 
-1. **Pure PyTorch Orchestration (Zero Wrapper Libraries):** Built without opaque frameworks (no Flower, TF-Federated, or PySyft abstractions). All aggregation mechanics, tensor communications, client scheduling, and model synchronization operate natively on CUDA tensors.
-2. **Realistic Non-IID Dirichlet Skew ($\alpha = 0.5$):** 1,410,255 real network flows (CIC-IDS2017) partitioned across 5 clients. Models severe inter-subnet attack imbalances (e.g., enterprise cores vs. edge DMZs).
-3. **Formal Differential Privacy (DP-SGD via Opacus):** Integrates per-sample gradient clipping ($C = 1.0$) and calibrated Gaussian noise injection with Rényi Differential Privacy (RDP) accounting, guaranteeing $(\epsilon=1.0, \delta=10^{-5})$ protection.
-4. **Adversarial Byzantine Defense:** Implements and evaluates Coordinate-wise Median aggregation against unconstrained gradient sign-flipping attacks ($\gamma = 8.0$), preventing catastrophic model collapse.
-5. **Critical Research Finding — Minority Attack Degradation:** Demonstrates that while overall accuracy is preserved under DP (84.82% retention), Macro F1 drops sharply (43.46% retention) because isotropic Gaussian noise drowns out sparse gradient updates from rare cyber attacks (Infiltration, Heartbleed, Web Attacks).
+- **Operating System:** Windows 10/11, Linux (Ubuntu 20.04+), or macOS
+- **Python Version:** Python 3.10, 3.11, or 3.12
+- **Hardware Requirements:**
+  - **GPU (Recommended):** NVIDIA GPU with CUDA 12+ support (benchmarked on NVIDIA GeForce RTX 4060 Laptop GPU, 8 GB VRAM).
+  - **CPU:** Execution on CPU is supported automatically when CUDA is unavailable.
+  - **RAM:** Minimum 8 GB for partitioned training; 16 GB+ recommended for raw CSV preprocessing.
+  - **Storage:** ~1.5 GB for preprocessed `.npz` partition files; ~5 GB additional if ingesting raw CIC-IDS2017 CSV files.
 
 ---
 
-## 📊 Empirical Benchmark Results
+## Installation
 
-All figures reflect empirical runs on an **NVIDIA GeForce RTX 4060 Laptop GPU** across a fixed 282,051-sample held-out stratified test set (Seed: 42).
+### 1. Clone the Repository
+```bash
+git clone https://github.com/sssurya-dev/fl-ids-federated-intrusion-detection.git
+cd fl-ids-federated-intrusion-detection
+```
 
-### 1. End-to-End Baseline Comparison
+### 2. Create and Activate a Virtual Environment
+```bash
+# Windows PowerShell
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+
+# Linux / macOS
+python3 -m venv venv
+source venv/bin/activate
+```
+
+### 3. Install Dependencies
+```bash
+pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+---
+
+## Environment Configuration
+
+Configuration in FL-IDS is driven centrally via `config.py` and CLI arguments. Optional environment overrides can be specified via `.env`:
+
+```bash
+# Optional: create a local .env from the template
+cp .env.example .env
+```
+
+Available variables in `.env.example`:
+- `PYTHONHASHSEED=42` — Enforces deterministic hashing across Python runs.
+- `CUDA_VISIBLE_DEVICES=0` — Selects specific GPU device.
+- `FL_LOG_LEVEL=INFO` — Controls console logging verbosity (`DEBUG`, `INFO`, `WARNING`, `ERROR`).
+
+*Note: No external API keys or third-party service credentials are required.*
+
+---
+
+## Usage
+
+### 1. Data Ingestion & Dirichlet Partitioning (Phase 1)
+If raw CSV flows are available, place the CSV at `data/raw/network_traffic.csv` and generate non-IID partitions:
+```bash
+python data_loader.py
+```
+*Creates 5 Dirichlet-partitioned client files and 1 held-out test set in `data/partitions/`.*
+
+### 2. Fast Demonstration Run (3 Rounds)
+Run a quick federation loop to verify CUDA setup and model training:
+```bash
+python main.py --rounds 3 --clients 5 --fraction 0.8
+```
+
+### 3. Full Standard Federation (15 Rounds)
+Run the full FedAvg loop on non-IID data:
+```bash
+python main.py --rounds 15 --clients 5 --fraction 0.8
+```
+
+### 4. Differential Privacy Evaluation (Phase 4)
+Run the DP-SGD epsilon sweep ($\epsilon \in [0.5, 1.0, 5.0, 10.0]$):
+```bash
+python run_phase4_dp.py
+```
+
+### 5. Byzantine Attack & Defense Evaluation (Phase 5)
+Run the adversarial sign-flip attack ($\gamma=8.0$) comparing clean FedAvg, attacked FedAvg, and Coordinate-wise Median defense:
+```bash
+python run_phase5_byzantine.py
+```
+
+### 6. Full Comparative Benchmark Suite (Phase 6)
+Execute the complete comparative benchmark across Centralized, FL, and FL+DP:
+```bash
+python benchmark/run_benchmark.py
+```
+
+---
+
+## Empirical Benchmark Results
+
+All metrics reflect empirical runs on an **NVIDIA GeForce RTX 4060 Laptop GPU** on a 282,051-sample held-out stratified test set (Seed: 42).
+
+### 1. Baseline Comparison (Phase 6)
 
 | Metric | Centralized Baseline | Federated Learning (FedAvg, No DP) | FL + Differential Privacy ($\epsilon=1.0$) |
 | :--- | :---: | :---: | :---: |
@@ -70,15 +269,15 @@ All figures reflect empirical runs on an **NVIDIA GeForce RTX 4060 Laptop GPU** 
 | **Privacy Guarantee** | None ($\epsilon=\infty$) | None ($\epsilon=\infty$) | **$(\epsilon=1.0, \delta=10^{-5})$** |
 | **Data Centralization** | Mandatory | **Zero Raw Data Shared** | **Zero Raw Data Shared** |
 
-*Takeaway:* Decentralized FedAvg captures **99.51%** of centralized model accuracy ($\frac{99.06}{99.55}$) without moving a single byte of raw flow data off local subnets.
+*Core Observation:* Federated learning achieves **99.51%** of centralized performance parity ($\frac{99.06}{99.55}$) without centralizing proprietary network traffic.
 
 ---
 
-### 2. Privacy-Utility Tradeoff (Differential Privacy Sweep)
+### 2. Differential Privacy Tradeoff (Phase 4 Sweep)
 
 Evaluated under per-sample clipping $C=1.0$, target $\delta=10^{-5}$, across 3 rounds on 282,051 test samples:
 
-| Target Epsilon ($\epsilon$) | Calibrated $\sigma$ | Global Test Accuracy | Accuracy Retention Ratio | Global Macro F1 | Macro F1 Retention Ratio |
+| Target $\epsilon$ | Calibrated $\sigma$ | Global Test Accuracy | Accuracy Retention | Global Macro F1 | Macro F1 Retention |
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | $\epsilon = 0.5$ | 1.1719 | 83.39% | 84.18% | 0.3623 | 42.94% |
 | $\epsilon = 1.0$ | 0.8789 | **84.02%** | **84.82%** | **0.3667** | **43.46%** |
@@ -86,133 +285,82 @@ Evaluated under per-sample clipping $C=1.0$, target $\delta=10^{-5}$, across 3 r
 | $\epsilon = 10.0$ | 0.4150 | 88.34% | 89.18% | 0.4808 | 56.99% |
 | **Non-DP Baseline** | 0.0000 | **99.06%** | **100.00%** | **0.8437** | **100.00%** |
 
-$$\text{Accuracy Retention } (\epsilon=1.0) = \frac{0.8402}{0.9906} \times 100 = \mathbf{84.82\%}$$
-$$\text{Macro F1 Retention } (\epsilon=1.0) = \frac{0.3667}{0.8437} \times 100 = \mathbf{43.46\%}$$
+*Empirical Finding:* DP noise ($\sigma = 0.8789$) disproportionately impacts sparse gradients belonging to rare attack classes (Infiltration, Heartbleed, Web Attacks), causing Macro F1 retention to drop to 43.46% while overall accuracy is preserved at 84.82% due to dominant benign traffic.
 
 ---
 
-### 3. Adversarial Robustness: Byzantine Attack vs. Defense
+### 3. Byzantine Resilience (Phase 5 Adversarial Run)
 
 Evaluated with 1 malicious client conducting gradient sign-flipping with scaling factor $\gamma=8.0$ ($\Delta w_{\text{adv}} = -8.0 \cdot \Delta w$):
 
-| Configuration | Aggregation Rule | Global Accuracy (R5) | Global Loss | Model State |
+| Configuration | Aggregation Rule | Test Accuracy (Round 5) | Loss | Result |
 | :--- | :---: | :---: | :---: | :--- |
-| **Clean Baseline** | FedAvg | **93.87%** | 0.2111 | Optimal Convergence |
-| **Under Sign-Flip ($\gamma=8.0$)** | FedAvg | **0.06%** | 164.1617 | **Catastrophic Collapse** |
-| **Under Sign-Flip ($\gamma=8.0$)** | Coordinate-wise Median | **62.49%** | 1.7607 | **Resilient Defense** |
+| **Clean Baseline (5 Rounds)** | FedAvg | **93.87%** | 0.2111 | Normal Convergence |
+| **Under Sign-Flip ($\gamma=8.0$)** | FedAvg | **0.06%** | 164.1617 | **Catastrophic Model Collapse** |
+| **Under Sign-Flip ($\gamma=8.0$)** | Coordinate-wise Median | **62.49%** | 1.7607 | **Attack Mitigated (66.57% recovery)** |
 
-$$\text{Accuracy Recovery Ratio} = \frac{\text{Median Under Attack}}{\text{Clean FedAvg No Attack}} \times 100 = \frac{0.6249}{0.9387} \times 100 = \mathbf{66.57\%}$$
+$$\text{Recovery Ratio} = \frac{0.6249}{0.9387} \times 100 = \mathbf{66.57\%}$$
 
-*Sanity Check:* $\text{Attacked FedAvg } (0.06\%) < \text{Clean FedAvg } (93.87\%)$ $\implies$ **Passed**. Coordinate-wise Median prevents total loss of detection utility.
+*Note: The clean baseline here (93.87%) corresponds to round 5 of the dedicated adversarial experiment, separate from the 15-round benchmark (99.06%).*
 
 ---
 
-## 📈 Visual Benchmark Plots
+## Visual Benchmark Plots
 
-| Non-IID Dirichlet Skew ($\alpha=0.5$) | Privacy-Utility Tradeoff (DP-SGD) |
+| Non-IID Dirichlet Partition Skew ($\alpha=0.5$) | Privacy-Utility Tradeoff (DP-SGD) |
 | :---: | :---: |
 | ![Data Distribution](./benchmark/plots/data_distribution.png) | ![Privacy Utility](./benchmark/plots/privacy_utility.png) |
-| **Byzantine Resilience ($\gamma=8.0$)** | **End-to-End Comparative Benchmark** |
+| **Byzantine Attack Resilience ($\gamma=8.0$)** | **End-to-End Benchmark Comparison** |
 | ![Byzantine Resilience](./benchmark/plots/byzantine_resilience.png) | ![Final Benchmark](./benchmark/plots/final_benchmark.png) |
 
 ---
 
-## 🛠️ Quickstart & Execution Guide
+## Testing & Validation
 
-### 1. Environment Setup
-
-```bash
-# Clone the repository
-git clone https://github.com/your-username/FL-IDS.git
-cd FL-IDS
-
-# Create and activate virtual environment
-python -m venv venv
-.\venv\Scripts\Activate.ps1    # Windows PowerShell
-# source venv/bin/activate     # Linux / macOS
-
-# Install pinned dependencies
-pip install -r requirements.txt
-```
-
-### 2. Prepare Dataset & Partitions (Phase 1)
-Place the CIC-IDS2017 raw CSV into `./data/raw/network_traffic.csv`, then run:
-```bash
-python data_loader.py
-```
-*Generates Dirichlet non-IID partitions for clients 0–4 and held-out test data in `./data/partitions/`.*
-
-### 3. Run Standard Federated Learning (Phases 2 & 3)
-```bash
-# Run 10 rounds of standard FedAvg
-python main.py --rounds 10 --clients 5 --fraction 0.8
-```
-
-### 4. Run Differential Privacy Sweep (Phase 4)
-```bash
-# Runs DP-SGD across epsilon = [0.5, 1.0, 5.0, 10.0]
-python run_phase4_dp.py
-```
-
-### 5. Run Byzantine Adversarial Attack & Defense (Phase 5)
-```bash
-# Evaluates Clean FedAvg, Attacked FedAvg (gamma=8.0), and Coordinate Median
-python run_phase5_byzantine.py
-```
-
-### 6. Run Comprehensive Phase 6 Benchmark & Generate Visuals
-```bash
-python run_phase6_benchmark.py
-```
+Automated unit tests are not currently included in this repository. Verification is conducted via reproducible empirical experiment scripts under fixed random seeds (`RANDOM_SEED=42`):
+- **Syntax & Compilation:** Verified across all modules via `python -m py_compile`.
+- **Pipeline Integrity:** Tested end-to-end via `main.py`, `run_phase4_dp.py`, `run_phase5_byzantine.py`, and `benchmark/run_benchmark.py`.
+- **Reproducibility:** Seed 42 is enforced across PyTorch, NumPy, and Python standard library random generators.
 
 ---
 
-## 📁 Repository Structure
+## Security Review
 
-```
-.
-├── config.py                     # Central hyperparameter & path repository
-├── data_loader.py                # Streaming CSV preprocessor & Dirichlet partitioner
-├── main.py                       # Orchestration entrypoint for FedAvg loop
-├── run_phase4_dp.py              # Differential Privacy (DP-SGD) sweep runner
-├── run_phase5_byzantine.py       # Byzantine attack simulation & Median defense runner
-├── run_phase6_benchmark.py       # Full publication-ready benchmark suite
-├── requirements.txt              # Pinned dependencies (PyTorch, Opacus, Scikit-learn)
-├── .gitignore                    # Excludes raw data, weights, caches, and partitions
-├── models/
-│   ├── net.py                    # IDSNet DNN architecture
-│   └── global_best.pt            # Best global weights (98.80% Acc, Round 6)
-├── client/
-│   └── client.py                 # Local client trainer with Opacus DP hook
-├── server/
-│   └── aggregator.py             # FedAvg and Coordinate-wise Median aggregators
-├── attacks/
-│   └── byzantine.py              # Gradient sign-flip (gamma-scaled), zero-out, noise attacks
-├── privacy/
-│   └── dp_mechanism.py           # Noise calibration, RDP accounting, privacy logger
-├── evaluation/
-│   └── metrics.py                # Multi-class accuracy, Macro F1, Precision, Recall
-└── benchmark/
-    ├── logs/
-    │   ├── audit_log.txt         # Empirical audit & reconciliation record
-    │   ├── fl_training.csv       # Round-by-round federation logs
-    │   ├── dp_sweep.csv          # Differential privacy sweep logs
-    │   └── byzantine_results.csv # Byzantine attack & defense logs
-    ├── results/
-    │   ├── final_comparison.csv  # 3-way benchmark metrics
-    │   └── benchmark_report.md   # Comprehensive technical report
-    └── plots/
-        ├── data_distribution.png   # Dirichlet non-IID partition visualization
-        ├── privacy_utility.png     # DP accuracy & Macro F1 degradation curves
-        ├── byzantine_resilience.png# Byzantine collapse vs median resilience curve
-        └── final_benchmark.png     # Final 3-config comparison bar chart
-```
+- **Zero Credentials Stored:** No API tokens, passwords, database URLs, or secret keys are used or tracked in this repository.
+- **Data Protection:** Raw network traffic CSVs and extracted binary partitions (`.npz`) are strictly excluded from version control via `.gitignore`.
+- **Formal Privacy:** Opacus DP-SGD ensures that updates transmitted to the aggregation server do not leak individual packet flows through model inversion or membership inference.
+- **Adversarial Resilience:** Robust aggregation limits gradient poisoning from rogue clients.
+- **Important Disclosure:** This project does not claim total security. Coordinate-wise Median mitigates basic poisoning but remains susceptible to advanced, adaptive multi-client collusion under extreme non-IID conditions.
 
 ---
 
-## 📜 Citation & Research Attribution
+## Limitations
 
-If you find this codebase or benchmark methodology helpful in your cybersecurity or federated learning research, please consider citing:
+1. **Research Prototype:** The system is an experimental prototype operating on extracted CSV flow features; it does not currently interface directly with real-time packet-capture drivers (e.g., `libpcap`, DPDK, or Suricata).
+2. **Minority Class Sensitivity Under DP:** While differential privacy preserves overall accuracy (84.82% retention), it degrades detection of rare cyber attacks (Macro F1 drops to 0.3667) because isotropic Gaussian noise obscures sparse gradient signals.
+3. **Byzantine Recovery Under Extreme Non-IID:** Under Dirichlet label skew ($\alpha=0.5$), Coordinate-wise Median achieved a 66.57% recovery ratio, missing the nominal 75% target due to coordinate distortion across heterogeneous client updates.
+4. **Sequential Local Simulation:** Multi-client execution runs on a single host sequentially for benchmarking purposes, rather than across distributed network sockets over WAN.
+
+---
+
+## Future Improvements
+
+- [ ] **Distributed Network Transport:** Implement gRPC/TLS client-server communication for deployment across physically separated hosts.
+- [ ] **Adaptive Noise Calibration:** Develop class-weighted DP noise mechanisms to protect minority attack gradients from noise degradation.
+- [ ] **Advanced Robust Aggregators:** Benchmark Bulyan, Multi-Krum, and spectral gradient clipping against adaptive Byzantine collusions.
+- [ ] **Online Packet Sniffing:** Interface preprocessing directly with live Zeek or Suricata JSON/EVE streams for real-time inference.
+
+---
+
+## License
+
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+
+---
+
+## Citation & Attribution
+
+If this project or its benchmark methodology assists your research, please cite:
 
 ```bibtex
 @misc{fl_ids_2026,
@@ -220,6 +368,6 @@ If you find this codebase or benchmark methodology helpful in your cybersecurity
   title = {FL-IDS: Privacy-Preserving & Byzantine-Robust Federated Intrusion Detection System},
   year = {2026},
   publisher = {GitHub},
-  howpublished = {\url{https://github.com/your-username/FL-IDS}}
+  howpublished = {\url{https://github.com/sssurya-dev/fl-ids-federated-intrusion-detection}}
 }
 ```

@@ -3,7 +3,6 @@ config.py — Central configuration for FL-IDS.
 All hyperparameters, paths, and flags live here.
 """
 from pathlib import Path
-from dataclasses import dataclass, field
 from typing import List
 
 ROOT: Path = Path(__file__).parent.resolve()
@@ -36,7 +35,7 @@ WEIGHT_DECAY: float = 1e-4
 
 DIRICHLET_ALPHA: float = 0.5
 
-HIDDEN_LAYERS: List[int] = field(default_factory=lambda: [256, 128, 64]) if False else [256, 128, 64]
+HIDDEN_LAYERS: List[int] = [256, 128, 64]
 DROPOUT_RATE: float = 0.3
 
 USE_DP: bool = False
