@@ -1,4 +1,4 @@
-config,accuracy,macro_f1,macro_precision,macro_recall,training_time_s,comm_cost_mb
-Centralized Baseline,0.9955,0.8535,0.8827,0.8376,126.23,0.00
-"FL (FedAvg, No DP)",0.9906,0.8437,0.8824,0.8240,1394.10,196.21
-FL + DP (eps=1.0),0.8464,0.3782,0.4643,0.3882,244.12,39.16
+config,accuracy,macro_f1,macro_precision,macro_recall,training_time_s,comm_cost_mb,epsilon
+Centralized Baseline,0.9972,0.8576,0.8857,0.8416,314.27,0.00,inf
+"FL (FedAvg, No DP)",0.9877,0.7676,0.7693,0.7660,172.54,130.94,inf
+FL + DP (ε_target=1.0),0.9575,0.6107,0.7418,0.5990,1222.48,130.67,2.6969

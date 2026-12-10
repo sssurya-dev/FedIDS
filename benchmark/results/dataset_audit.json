@@ -1,0 +1,329 @@
+{
+  "file_path": "D:\\Projects\\Cybersecurity\\FL-IDS\\data\\raw\\network_traffic.csv",
+  "file_size_bytes": 4910831729,
+  "sha256": "2ac7ee140ae5a5d0d8df0d550434580c056ed9458977bfcc33706c872d390d6e",
+  "audit_duration_s": 327.3,
+  "schema": {
+    "total_csv_columns": 1505,
+    "payload_byte_columns": 1500,
+    "non_payload_columns": [
+      "ttl",
+      "total_len",
+      "protocol",
+      "t_delta",
+      "label"
+    ],
+    "encoded_feature_dim": 1505
+  },
+  "row_integrity": {
+    "total_rows": 1410255,
+    "missing_label_rows": 0,
+    "rows_with_nan": 0,
+    "rows_with_inf": 0,
+    "total_nan_cells": 0,
+    "total_inf_cells": 0,
+    "exact_full_duplicates": 646839,
+    "exact_full_duplicate_pct": 45.8668,
+    "exact_feature_duplicates": 828632,
+    "exact_feature_duplicate_pct": 58.7576,
+    "all_zero_numeric_columns": 0
+  },
+  "protocol_distribution": {
+    "udp": 183830,
+    "tcp": 1226425
+  },
+  "raw_label_distribution": {
+    "BENIGN": 362108,
+    "Bot": 2543,
+    "DDoS": 241405,
+    "DoS GoldenEye": 128122,
+    "DoS Hulk": 250000,
+    "DoS Slowhttptest": 80542,
+    "DoS slowloris": 121097,
+    "FTP-Patator": 31843,
+    "Heartbleed": 13486,
+    "Infiltration": 115007,
+    "PortScan": 830,
+    "SSH-Patator": 48165,
+    "Web Attack \u2013 Brute Force": 11754,
+    "Web Attack \u2013 Sql Injection": 12,
+    "Web Attack \u2013 XSS": 3341
+  },
+  "consolidated_class_distribution": {
+    "BENIGN": {
+      "count": 362108,
+      "pct": 25.6768
+    },
+    "Bot": {
+      "count": 2543,
+      "pct": 0.1803
+    },
+    "Brute Force": {
+      "count": 80008,
+      "pct": 5.6733
+    },
+    "DDoS": {
+      "count": 241405,
+      "pct": 17.1178
+    },
+    "DoS": {
+      "count": 579761,
+      "pct": 41.1104
+    },
+    "Heartbleed": {
+      "count": 13486,
+      "pct": 0.9563
+    },
+    "Infiltration": {
+      "count": 115007,
+      "pct": 8.155
+    },
+    "PortScan": {
+      "count": 830,
+      "pct": 0.0589
+    },
+    "Web Attack": {
+      "count": 15107,
+      "pct": 1.0712
+    }
+  },
+  "imbalance_ratio_max_min": 698.51,
+  "leakage_diagnostics": {
+    "ttl_by_class": {
+      "BENIGN": {
+        "unique_ttls": 79,
+        "top3": [
+          {
+            "ttl": 128,
+            "count": 156779,
+            "pct": 43.3
+          },
+          {
+            "ttl": 64,
+            "count": 95626,
+            "pct": 26.41
+          },
+          {
+            "ttl": 118,
+            "count": 31613,
+            "pct": 8.73
+          }
+        ]
+      },
+      "Bot": {
+        "unique_ttls": 3,
+        "top3": [
+          {
+            "ttl": 128,
+            "count": 1775,
+            "pct": 69.8
+          },
+          {
+            "ttl": 62,
+            "count": 764,
+            "pct": 30.04
+          },
+          {
+            "ttl": 64,
+            "count": 4,
+            "pct": 0.16
+          }
+        ]
+      },
+      "Brute Force": {
+        "unique_ttls": 1,
+        "top3": [
+          {
+            "ttl": 62,
+            "count": 80008,
+            "pct": 100.0
+          }
+        ]
+      },
+      "DDoS": {
+        "unique_ttls": 3,
+        "top3": [
+          {
+            "ttl": 126,
+            "count": 241138,
+            "pct": 99.89
+          },
+          {
+            "ttl": 62,
+            "count": 247,
+            "pct": 0.1
+          },
+          {
+            "ttl": 64,
+            "count": 20,
+            "pct": 0.01
+          }
+        ]
+      },
+      "DoS": {
+        "unique_ttls": 2,
+        "top3": [
+          {
+            "ttl": 62,
+            "count": 579750,
+            "pct": 100.0
+          },
+          {
+            "ttl": 126,
+            "count": 11,
+            "pct": 0.0
+          }
+        ]
+      },
+      "Heartbleed": {
+        "unique_ttls": 1,
+        "top3": [
+          {
+            "ttl": 62,
+            "count": 13486,
+            "pct": 100.0
+          }
+        ]
+      },
+      "Infiltration": {
+        "unique_ttls": 1,
+        "top3": [
+          {
+            "ttl": 128,
+            "count": 115007,
+            "pct": 100.0
+          }
+        ]
+      },
+      "PortScan": {
+        "unique_ttls": 3,
+        "top3": [
+          {
+            "ttl": 126,
+            "count": 674,
+            "pct": 81.2
+          },
+          {
+            "ttl": 62,
+            "count": 155,
+            "pct": 18.67
+          },
+          {
+            "ttl": 37,
+            "count": 1,
+            "pct": 0.12
+          }
+        ]
+      },
+      "Web Attack": {
+        "unique_ttls": 2,
+        "top3": [
+          {
+            "ttl": 62,
+            "count": 15099,
+            "pct": 99.95
+          },
+          {
+            "ttl": 126,
+            "count": 8,
+            "pct": 0.05
+          }
+        ]
+      }
+    },
+    "total_len_by_class": {
+      "BENIGN": {
+        "mean": 724.7353,
+        "std": 1122.8068
+      },
+      "Bot": {
+        "mean": 2115.7019,
+        "std": 3448.1384
+      },
+      "Brute Force": {
+        "mean": 134.4326,
+        "std": 123.8114
+      },
+      "DDoS": {
+        "mean": 60.4873,
+        "std": 57.3619
+      },
+      "DoS": {
+        "mean": 378.9102,
+        "std": 89.8694
+      },
+      "Heartbleed": {
+        "mean": 124.084,
+        "std": 89.487
+      },
+      "Infiltration": {
+        "mean": 509.2196,
+        "std": 302.9337
+      },
+      "PortScan": {
+        "mean": 74.5325,
+        "std": 51.4142
+      },
+      "Web Attack": {
+        "mean": 498.6942,
+        "std": 100.472
+      }
+    },
+    "t_delta_by_class": {
+      "BENIGN": {
+        "mean": 0.0151,
+        "std": 0.1749
+      },
+      "Bot": {
+        "mean": 0.0104,
+        "std": 0.0286
+      },
+      "Brute Force": {
+        "mean": 0.002,
+        "std": 0.0046
+      },
+      "DDoS": {
+        "mean": 0.0,
+        "std": 0.0016
+      },
+      "DoS": {
+        "mean": 0.0023,
+        "std": 0.0143
+      },
+      "Heartbleed": {
+        "mean": 0.0008,
+        "std": 0.0006
+      },
+      "Infiltration": {
+        "mean": 0.002,
+        "std": 0.0205
+      },
+      "PortScan": {
+        "mean": 0.0033,
+        "std": 0.0272
+      },
+      "Web Attack": {
+        "mean": 0.029,
+        "std": 0.0793
+      }
+    }
+  },
+  "auxiliary_raw_files": {
+    "Payload_data_UNSW.csv": {
+      "size_bytes": 270111802,
+      "num_columns": 1505,
+      "sample_columns": [
+        "payload_byte_1",
+        "payload_byte_2",
+        "payload_byte_3",
+        "payload_byte_4",
+        "payload_byte_5",
+        "payload_byte_6",
+        "payload_byte_7",
+        "payload_byte_8",
+        "payload_byte_9",
+        "payload_byte_10"
+      ]
+    }
+  }
+}

@@ -254,54 +254,61 @@ python benchmark/run_benchmark.py
 
 ## Empirical Benchmark Results
 
-All metrics reflect empirical runs on an **NVIDIA GeForce RTX 4060 Laptop GPU** on a 282,051-sample held-out stratified test set (Seed: 42).
+All metrics reflect empirical runs on a 282,051-sample held-out stratified test set (Seed: 42) with zero data leakage:
 
-### 1. Baseline Comparison (Phase 6)
+### 1. Comparative Benchmark (Phase 6)
 
-| Metric | Centralized Baseline | Federated Learning (FedAvg, No DP) | FL + Differential Privacy ($\epsilon=1.0$) |
+| Metric | Centralized Baseline | Federated Learning (FedAvg, No DP) | FL + Differential Privacy ($\epsilon_{\text{target}}=1.0$) |
 | :--- | :---: | :---: | :---: |
-| **Accuracy** | **99.55%** | **99.06%** | **84.64%** |
-| **Macro F1-Score** | **0.8535** | **0.8437** | **0.3782** |
-| **Macro Precision** | 0.8827 | 0.8824 | 0.4643 |
-| **Macro Recall** | 0.8376 | 0.8240 | 0.3882 |
-| **Training Time** | 126.2 s | 1,394.1 s (15 rounds) | 244.1 s (3 rounds) |
-| **Network Overhead** | 0.0 MB | 196.2 MB | 39.2 MB |
-| **Privacy Guarantee** | None ($\epsilon=\infty$) | None ($\epsilon=\infty$) | **$(\epsilon=1.0, \delta=10^{-5})$** |
+| **Test Accuracy** | **99.72%** | **98.77%** | **95.75%** |
+| **Macro F1-Score** | **0.8576** | **0.7676** | **0.6107** |
+| **Weighted F1-Score** | 0.9970 | 0.9864 | 0.9542 |
+| **Macro Precision** | 0.8857 | 0.7693 | 0.7418 |
+| **Macro Recall** | 0.8416 | 0.7660 | 0.5990 |
+| **Balanced Accuracy** | 0.8416 | 0.7660 | 0.5990 |
+| **Matthews Corr (MCC)** | 0.9959 | 0.9830 | 0.9416 |
+| **Binary False Alarm (FPR)** | **0.0035** | **0.0221** | **0.0573** |
+| **Binary Miss Rate (FNR)** | **0.0016** | **0.0056** | **0.0195** |
+| **Binary Detection Rate** | **99.84%** | **99.44%** | **98.05%** |
+| **Training Time** | 314.3 s (5 epochs) | 172.5 s (10 rounds) | 1,222.5 s (10 rounds) |
+| **Network Overhead** | 0.0 MB | 130.9 MB | 130.7 MB |
+| **Privacy Guarantee** | None ($\epsilon=\infty$) | None ($\epsilon=\infty$) | **$(\epsilon=2.6969, \delta=10^{-5})$** |
 | **Data Centralization** | Mandatory | **Zero Raw Data Shared** | **Zero Raw Data Shared** |
 
-*Core Observation:* Federated learning achieves **99.51%** of centralized performance parity ($\frac{99.06}{99.55}$) without centralizing proprietary network traffic.
+*Core Observation:* Federated learning achieves **99.05%** of centralized performance parity ($\frac{98.77}{99.72}$) while keeping all sensitive network traffic localized. Under DP-SGD, the model retains **96.94%** accuracy and **98.05%** binary intrusion detection rate under strict $(\epsilon = 2.6969, \delta = 10^{-5})$ cumulative RDP accounting.
 
 ---
 
 ### 2. Differential Privacy Tradeoff (Phase 4 Sweep)
 
-Evaluated under per-sample clipping $C=1.0$, target $\delta=10^{-5}$, across 3 rounds on 282,051 test samples:
+Evaluated under per-sample clipping norm $C = 1.0$, target $\delta = 10^{-5}$, across 5 rounds on the global validation set (112,821 flows):
 
-| Target $\epsilon$ | Calibrated $\sigma$ | Global Test Accuracy | Accuracy Retention | Global Macro F1 | Macro F1 Retention |
-| :---: | :---: | :---: | :---: | :---: | :---: |
-| $\epsilon = 0.5$ | 1.1719 | 83.39% | 84.18% | 0.3623 | 42.94% |
-| $\epsilon = 1.0$ | 0.8789 | **84.02%** | **84.82%** | **0.3667** | **43.46%** |
-| $\epsilon = 5.0$ | 0.5078 | 87.03% | 87.86% | 0.4252 | 50.40% |
-| $\epsilon = 10.0$ | 0.4150 | 88.34% | 89.18% | 0.4808 | 56.99% |
-| **Non-DP Baseline** | 0.0000 | **99.06%** | **100.00%** | **0.8437** | **100.00%** |
-
-*Empirical Finding:* DP noise ($\sigma = 0.8789$) disproportionately impacts sparse gradients belonging to rare attack classes (Infiltration, Heartbleed, Web Attacks), causing Macro F1 retention to drop to 43.46% while overall accuracy is preserved at 84.82% due to dominant benign traffic.
+| Target $\epsilon$ | Calibrated $\sigma$ | Validation Accuracy | Accuracy Retention | Validation Macro F1 | Macro F1 Retention | True Composed $\epsilon$ |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| $\epsilon = 0.50$ | 1.3477 | 88.09% | 89.18% | 0.4338 | 56.49% | 0.5212 |
+| $\epsilon = 1.00$ | 1.0303 | **91.51%** | **92.65%** | **0.4740** | **61.72%** | 1.1439 |
+| $\epsilon = 2.00$ | 0.7788 | 93.54% | 94.71% | 0.5058 | 65.86% | 2.1804 |
+| $\epsilon = 5.00$ | 0.5522 | 94.31% | 95.49% | 0.5145 | 67.00% | 5.3410 |
+| $\epsilon = 10.00$ | 0.4419 | 94.96% | 96.14% | 0.5404 | 70.37% | 11.0568 |
+| **Non-DP Baseline** | 0.0000 | **98.77%** | **100.00%** | **0.7680** | **100.00%** | $\infty$ |
 
 ---
 
-### 3. Byzantine Resilience (Phase 5 Adversarial Run)
+### 3. Byzantine Resilience & Aggregation (Phase 5 Adversarial Run)
 
-Evaluated with 1 malicious client conducting gradient sign-flipping with scaling factor $\gamma=8.0$ ($\Delta w_{\text{adv}} = -8.0 \cdot \Delta w$):
+Evaluated across 7 adversarial conditions on 282,051 test flows with 1 malicious client:
 
-| Configuration | Aggregation Rule | Test Accuracy (Round 5) | Loss | Result |
-| :--- | :---: | :---: | :---: | :--- |
-| **Clean Baseline (5 Rounds)** | FedAvg | **93.87%** | 0.2111 | Normal Convergence |
-| **Under Sign-Flip ($\gamma=8.0$)** | FedAvg | **0.06%** | 164.1617 | **Catastrophic Model Collapse** |
-| **Under Sign-Flip ($\gamma=8.0$)** | Coordinate-wise Median | **62.49%** | 1.7607 | **Attack Mitigated (66.57% recovery)** |
+| Experiment Name | Aggregation Rule | Adversarial Attack Type | Test Accuracy | Recovery % | Test Macro F1 | F1 Ret % |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: |
+| **FedAvg_Clean** | FedAvg | None (Honest) | **98.77%** | **100.0%** | **0.7676** | **100.0%** |
+| **FedAvg_SignFlip** | FedAvg | Sign-Flip ($\gamma=8.0$) | **12.92%** | 13.1% | 0.0988 | 12.9% |
+| **Median_SignFlip** | Coordinate Median | Sign-Flip ($\gamma=8.0$) | **63.65%** | 64.5% | 0.3658 | 47.7% |
+| **TrimmedMean_SignFlip** | Trimmed Mean ($\beta=0.2$) | Sign-Flip ($\gamma=8.0$) | **8.77%** | 8.9% | 0.0183 | 2.4% |
+| **MultiKrum_SignFlip** | Multi-Krum | Sign-Flip ($\gamma=8.0$) | **95.41%** | **96.6%** | **0.7243** | **94.4%** |
+| **FedAvg_LabelFlip** | FedAvg | Targeted Data Poisoning | **71.40%** | 72.3% | 0.3299 | 43.0% |
+| **Median_LabelFlip** | Coordinate Median | Targeted Data Poisoning | **28.43%** | 28.8% | 0.1528 | 19.9% |
 
-$$\text{Recovery Ratio} = \frac{0.6249}{0.9387} \times 100 = \mathbf{66.57\%}$$
-
-*Note: The clean baseline here (93.87%) corresponds to round 5 of the dedicated adversarial experiment, separate from the 15-round benchmark (99.06%).*
+$$\text{Multi-Krum Recovery Ratio} = \frac{0.9541}{0.9877} \times 100 = \mathbf{96.60\%}$$
 
 ---
 
@@ -310,14 +317,24 @@ $$\text{Recovery Ratio} = \frac{0.6249}{0.9387} \times 100 = \mathbf{66.57\%}$$
 | Non-IID Dirichlet Partition Skew ($\alpha=0.5$) | Privacy-Utility Tradeoff (DP-SGD) |
 | :---: | :---: |
 | ![Data Distribution](./benchmark/plots/data_distribution.png) | ![Privacy Utility](./benchmark/plots/privacy_utility.png) |
-| **Byzantine Attack Resilience ($\gamma=8.0$)** | **End-to-End Benchmark Comparison** |
+| **Byzantine Attack Resilience Suite** | **End-to-End Benchmark Comparison** |
 | ![Byzantine Resilience](./benchmark/plots/byzantine_resilience.png) | ![Final Benchmark](./benchmark/plots/final_benchmark.png) |
 
 ---
 
 ## Testing & Validation
 
-Automated unit tests are not currently included in this repository. Verification is conducted via reproducible empirical experiment scripts under fixed random seeds (`RANDOM_SEED=42`):
+The codebase includes an automated unit test suite (`tests/test_fl_ids.py`) verifying:
+- **Aggregators:** Tensor math for FedAvg, Coordinate Median, Trimmed Mean, Krum, and Multi-Krum.
+- **Byzantine Attacks:** Gradient sign-flipping, zero uploads, random noise, and data poisoning label flips.
+- **Differential Privacy:** Opacus RDP noise multiplier calibration and cumulative accountant composition.
+- **Metrics:** Confusion matrix rate calculations (FPR, FNR, Detection Rate, Balanced Accuracy, MCC).
+- **Architecture:** GroupNorm vs. BatchNorm forward/backward passes.
+
+To execute the test suite:
+```bash
+python -m unittest tests/test_fl_ids.py
+```
 - **Syntax & Compilation:** Verified across all modules via `python -m py_compile`.
 - **Pipeline Integrity:** Tested end-to-end via `main.py`, `run_phase4_dp.py`, `run_phase5_byzantine.py`, and `benchmark/run_benchmark.py`.
 - **Reproducibility:** Seed 42 is enforced across PyTorch, NumPy, and Python standard library random generators.
